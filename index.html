@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SkladPlus KG — Учет склада и связка Касса-Сборка</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --card: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --green: #10b981;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --amber: #f59e0b;
+    --purple: #8b5cf6;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; padding-bottom: 110px; }
+
+  /* Шапка бренда */
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #1e293b; gap: 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .logo-box {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #10b981, #3b82f6);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 16px; color: #052e16; flex-shrink: 0;
+  }
+  .brand-name { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; }
+  .brand-tag { font-size: 10px; background: #1e293b; color: var(--green); padding: 2px 6px; border-radius: 6px; border: 1px solid #334155; }
+  .header-btns { display: flex; gap: 6px; align-items: center; }
+  .btn-sync {
+    background: rgba(59, 130, 246, 0.15); border: 1px solid var(--blue); color: #93c5fd;
+    padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .btn-sync.connected {
+    background: rgba(16, 185, 129, 0.15); border-color: var(--green); color: #6ee7b7;
+  }
+  .btn-share-app {
+    background: #1e293b; border: 1px solid #334155; color: var(--text);
+    padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+
+  /* Переключатель вкладок: Склад/Касса vs Сборка */
+  .mode-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+    background: #0f172a; padding: 5px; border-radius: 14px; border: 1px solid #1e293b;
+  }
+  .mode-tab {
+    padding: 10px; border-radius: 10px; border: none; background: transparent;
+    color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.2s;
+  }
+  .mode-tab.active {
+    background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .badge-count {
+    background: var(--amber); color: #000; font-size: 11px; font-weight: 900;
+    padding: 1px 6px; border-radius: 99px; display: none;
+  }
+  .badge-count.show { display: inline-block; }
+
+  /* Верхняя панель прибыли */
+  .dashboard {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    border: 1px solid #334155; border-radius: 16px; padding: 14px; margin-bottom: 12px;
+  }
+  .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .stat-box { background: rgba(255,255,255,0.04); padding: 10px; border-radius: 12px; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .stat-val { font-size: 18px; font-weight: 800; }
+  .profit-val { color: var(--green); }
+
+  .dash-actions { display: flex; gap: 8px; }
+  .btn-wa {
+    flex: 2; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #34d399; padding: 9px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .btn-hist {
+    flex: 1; background: rgba(255,255,255,0.06); border: 1px solid #334155;
+    color: var(--text); padding: 9px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+
+  /* Плашка отмены последней продажи */
+  .undo-bar {
+    display: none; background: rgba(245, 158, 11, 0.15); border: 1px solid var(--amber);
+    color: #fcd34d; padding: 10px 12px; border-radius: 12px; margin-bottom: 12px;
+    font-size: 13px; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .undo-bar.show { display: flex; }
+  .btn-undo {
+    background: var(--amber); color: #000; border: none; padding: 6px 10px;
+    border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+
+  /* Поиск */
+  .search-wrap { position: relative; margin-bottom: 10px; }
+  .search-input {
+    width: 100%; padding: 11px 14px 11px 36px; border-radius: 12px;
+    border: 1px solid #334155; background: var(--card); color: white; font-size: 14px;
+  }
+  .search-icon { position: absolute; left: 12px; top: 11px; font-size: 14px; color: var(--muted); }
+
+  /* Фильтры и ниши */
+  .section-title { font-size: 11px; color: var(--muted); margin: 8px 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    background: var(--card); border: 1px solid #334155; color: var(--text);
+    padding: 7px 13px; border-radius: 20px; font-size: 13px; white-space: nowrap; cursor: pointer;
+  }
+  .chip.active { background: var(--blue); border-color: var(--blue); font-weight: 600; }
+
+  /* Карточки товаров */
+  .product-list { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+  .card {
+    background: var(--card); border-radius: 14px; padding: 14px;
+    border: 1px solid #334155; display: flex; flex-direction: column; gap: 12px;
+  }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #334155; color: #cbd5e1; display: inline-block; margin-bottom: 6px; }
+  .prod-name { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+  .prod-prices { font-size: 12px; color: var(--muted); }
+  .prod-margin { color: var(--green); font-weight: 600; }
+  .btn-del { background: none; border: none; color: #64748b; font-size: 16px; cursor: pointer; padding: 4px; }
+
+  /* Нижняя панель карточки */
+  .card-actions {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding-top: 10px; border-top: 1px solid #334155; flex-wrap: wrap;
+  }
+  .stock-adjust { display: flex; align-items: center; gap: 5px; }
+  .stock-label { font-size: 11px; color: var(--muted); }
+  .btn-small {
+    width: 32px; height: 32px; border-radius: 9px; border: 1px solid #475569;
+    background: #0f172a; color: white; font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .qty-display {
+    min-width: 40px; height: 32px; padding: 0 6px; border-radius: 9px;
+    background: rgba(255,255,255,0.06); border: 1px dashed #475569;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .low-stock { color: var(--amber); border-color: var(--amber); }
+  .out-stock { color: var(--red); border-color: var(--red); }
+
+  .action-btns { display: flex; gap: 6px; }
+  .btn-cart-add {
+    background: var(--purple); color: white; border: none; border-radius: 10px;
+    padding: 9px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .btn-cart-add:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+  .btn-sell {
+    background: var(--green); color: #052e16; border: none; border-radius: 10px;
+    padding: 9px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .btn-sell:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+  .empty-state {
+    text-align: center; color: var(--muted); padding: 36px 18px;
+    border: 1px dashed #334155; border-radius: 16px; margin-top: 12px; line-height: 1.5;
+  }
+
+  /* Плавающая панель текущего чека (для отправки на сборку) */
+  .cart-bar {
+    display: none; position: fixed; bottom: 74px; left: 14px; right: 14px;
+    background: linear-gradient(135deg, #4c1d95, #1e1b4b);
+    border: 1px solid #8b5cf6; border-radius: 14px; padding: 12px 14px;
+    justify-content: space-between; align-items: center; z-index: 90;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  }
+  .cart-bar.show { display: flex; }
+  .cart-info { font-size: 13px; }
+  .cart-total { font-size: 17px; font-weight: 900; color: #34d399; }
+  .btn-open-cart {
+    background: #10b981; color: #052e16; border: none; padding: 10px 14px;
+    border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+
+  .fab {
+    position: fixed; bottom: 16px; left: 14px; right: 14px;
+    background: var(--blue); color: white; border: none; border-radius: 14px;
+    padding: 15px; font-size: 15px; font-weight: 800; cursor: pointer;
+    box-shadow: 0 10px 25px rgba(59, 130, 246, 0.35); z-index: 80;
+  }
+
+  /* Экран Сборки (для второго телефона) */
+  .order-card {
+    background: var(--card); border: 2px solid var(--amber); border-radius: 16px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  .order-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 10px; border-bottom: 1px solid #334155; margin-bottom: 12px;
+  }
+  .order-title { font-size: 17px; font-weight: 900; color: #fcd34d; }
+  .order-time { font-size: 12px; color: var(--muted); }
+  .order-item-row {
+    display: flex; align-items: center; gap: 12px; padding: 12px;
+    background: #0f172a; border-radius: 12px; margin-bottom: 8px;
+    border: 1px solid #334155; cursor: pointer; user-select: none;
+  }
+  .order-item-row.packed {
+    opacity: 0.45; border-color: var(--green); text-decoration: line-through;
+  }
+  .check-box {
+    width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--amber);
+    display: flex; align-items: center; justify-content: center; font-weight: 900; flex-shrink: 0;
+  }
+  .order-item-row.packed .check-box {
+    background: var(--green); border-color: var(--green); color: #052e16;
+  }
+  .order-item-text { font-size: 17px; font-weight: 700; flex: 1; }
+  .order-item-qty {
+    font-size: 18px; font-weight: 900; color: #34d399;
+    background: rgba(16,185,129,0.15); padding: 4px 10px; border-radius: 8px;
+  }
+  .order-footer {
+    display: flex; gap: 8px; margin-top: 12px;
+  }
+  .btn-complete-order {
+    flex: 2; background: var(--green); color: #052e16; border: none;
+    padding: 14px; border-radius: 12px; font-size: 15px; font-weight: 900; cursor: pointer;
+  }
+  .btn-cancel-order {
+    flex: 1; background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid var(--red);
+    padding: 14px; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+
+  /* Модальные окна */
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    align-items: center; justify-content: center; padding: 16px; z-index: 120;
+  }
+  .modal.open { display: flex; }
+  .modal-content {
+    background: var(--card); width: 100%; max-width: 410px; max-height: 85vh; overflow-y: auto;
+    border-radius: 16px; padding: 20px; border: 1px solid #475569;
+  }
+  .modal h3 { margin-top: 0; margin-bottom: 12px; }
+  .input-group { margin-bottom: 10px; }
+  .input-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .modal input {
+    width: 100%; padding: 11px 12px; border-radius: 10px;
+    border: 1px solid #475569; background: var(--bg); color: white; font-size: 16px;
+  }
+  .quick-btns { display: flex; gap: 6px; margin-top: 6px; }
+  .q-btn {
+    flex: 1; background: #334155; border: none; color: white; padding: 6px;
+    border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .preview-margin {
+    background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 10px; border-radius: 10px; font-size: 13px; color: var(--green);
+    margin-bottom: 14px; text-align: center; font-weight: 600; line-height: 1.4;
+  }
+  .modal-actions { display: flex; gap: 10px; margin-top: 12px; }
+  .modal-actions button { flex: 1; padding: 12px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer; }
+  .btn-save { background: var(--green); color: #052e16; }
+  .btn-cancel { background: #475569; color: white; }
+  .reset-btn { background: none; border: none; color: var(--muted); font-size: 12px; text-decoration: underline; margin-top: 24px; cursor: pointer; }
+
+  .hist-item {
+    padding: 10px 0; border-bottom: 1px solid #334155;
+    display: flex; justify-content: space-between; align-items: center; font-size: 13px;
+  }
+  .hist-item:last-child { border-bottom: none; }
+</style>
+</head>
+<body>
+
+  <!-- Фирменная шапка -->
+  <div class="header">
+    <div class="brand">
+      <div class="logo-box">S+</div>
+      <div>
+        <div class="brand-name">SkladPlus <span class="brand-tag">v3.0</span></div>
+      </div>
+    </div>
+    <div class="header-btns">
+      <button class="btn-sync" id="syncBtn" onclick="openSyncModal()">🔗 Код точки</button>
+      <button class="btn-share-app" onclick="shareApp()">📲</button>
+    </div>
+  </div>
+
+  <!-- Переключатель режимов: Касса (Приём) / Сборка (Склад) -->
+  <div class="mode-tabs">
+    <button class="mode-tab active" id="tabCashier" onclick="switchMode('cashier')">
+      🧾 Касса и Склад
+    </button>
+    <button class="mode-tab" id="tabAssembler" onclick="switchMode('assembler')">
+      📦 Сборка <span class="badge-count" id="ordersBadge">0</span>
+    </button>
+  </div>
+
+  <!-- ================= ЭКРАН 1: КАССА И СКЛАД ================= -->
+  <div id="cashierView">
+    <div class="dashboard">
+      <div class="dash-grid">
+        <div class="stat-box">
+          <div class="stat-label">Чистый плюс (прибыль)</div>
+          <div class="stat-val profit-val" id="totalProfit">0 сом</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Продано / На складе</div>
+          <div class="stat-val" id="stockSummary">0 / 0 шт</div>
+        </div>
+      </div>
+      <div class="dash-actions">
+        <button class="btn-wa" onclick="sendWhatsAppReport()">📤 Отчет в WhatsApp</button>
+        <button class="btn-hist" onclick="openHistoryModal()">📋 История</button>
+      </div>
+    </div>
+
+    <div class="undo-bar" id="undoBar">
+      <span id="undoText">Продано</span>
+      <button class="btn-undo" onclick="undoLastSale()">Отменить</button>
+    </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" class="search-input" id="searchInput" placeholder="Поиск товара по названию..." oninput="render()">
+    </div>
+
+    <div class="section-title">Наличие</div>
+    <div class="chips" id="statusFilters">
+      <div class="chip active" onclick="setStatus('all', this)">Все товары</div>
+      <div class="chip" onclick="setStatus('in', this)">Есть в наличии</div>
+      <div class="chip" onclick="setStatus('low', this)">Заканчиваются (&lt;3)</div>
+      <div class="chip" onclick="setStatus('out', this)">Нет (0 шт)</div>
+    </div>
+
+    <div class="section-title">Ниши (Категории)</div>
+    <div class="chips" id="nicheFilters"></div>
+
+    <div class="product-list" id="productList"></div>
+
+    <center><button class="reset-btn" onclick="resetProfit()">Закрыть смену (обнулить прибыль и историю)</button></center>
+  </div>
+
+  <!-- ================= ЭКРАН 2: СБОРКА (ДЛЯ ВТОРОГО ТЕЛЕФОНА) ================= -->
+  <div id="assemblerView" style="display: none;">
+    <div class="section-title" style="margin-bottom: 10px;">Активные заказы на сборку</div>
+    <div id="ordersList"></div>
+  </div>
+
+  <!-- Плавающая плашка текущего чека -->
+  <div class="cart-bar" id="cartBar">
+    <div class="cart-info">
+      <div style="color:#ddd6fe; font-size:11px;">Чек клиента (<span id="cartCount">0</span> поз.)</div>
+      <div class="cart-total" id="cartTotalSum">0 сом</div>
+    </div>
+    <button class="btn-open-cart" onclick="openCartModal()">Отправить на сборку →</button>
+  </div>
+
+  <!-- Кнопка добавить товар -->
+  <button class="fab" id="fabAdd" onclick="openAddModal()">+ Добавить свой товар на склад</button>
+
+  <!-- Окно: Настройка кода точки (Синхронизация 2 телефонов) -->
+  <div class="modal" id="syncModal">
+    <div class="modal-content">
+      <h3>🔗 Связка двух телефонов</h3>
+      <p style="font-size:13px; color:#cbd5e1; line-height:1.4; margin-top:0;">
+        Придумайте общий <b>Код точки</b> (например: <code>dordoi105</code>) и введите его на обоих телефонах. Заказы с Кассы будут мгновенно прилетать на телефон Сборщика!
+      </p>
+      <div class="input-group">
+        <label>Код вашей точки / контейнера (латиницей или цифрами)</label>
+        <input type="text" id="shopCodeInput" placeholder="Например: dordoi105">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeSyncModal()">Отмена</button>
+        <button class="btn-save" onclick="saveShopCode()">Подключить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Окно: Чек клиента и отправка на сборку -->
+  <div class="modal" id="cartModal">
+    <div class="modal-content">
+      <h3>📝 Чек клиента (Вывод цен)</h3>
+      <div id="cartItemsList" style="margin-bottom:12px;"></div>
+      <div class="input-group">
+        <label>Комментарий сборщику (необязательно)</label>
+        <input type="text" id="orderNote" placeholder="Например: Клиент в синей куртке, оплатил">
+      </div>
+      <div class="preview-margin" id="cartModalSummary" style="font-size:16px;">Итого к оплате: 0 сом</div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="clearCart()">Очистить</button>
+        <button class="btn-cancel" onclick="closeCartModal()">Закрыть</button>
+        <button class="btn-save" onclick="sendOrderToAssembly()">🚀 На сборку</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Окно 1: Добавление нового товара -->
+  <div class="modal" id="addModal">
+    <div class="modal-content">
+      <h3>Добавить товар</h3>
+      <div class="input-group">
+        <label>Название товара (и цвет)</label>
+        <input type="text" id="pName" placeholder="Например: Куртка синяя L">
+      </div>
+      <div class="input-group">
+        <label>Ниша / Категория</label>
+        <input type="text" id="pNiche" placeholder="Например: Куртки, Обувь, Оптом">
+      </div>
+      <div class="input-group">
+        <label>Закупочная цена (себестоимость 1 шт), сом</label>
+        <input type="number" id="pCost" placeholder="0" oninput="calcAddPreview()">
+      </div>
+      <div class="input-group">
+        <label>Цена продажи (1 шт), сом</label>
+        <input type="number" id="pPrice" placeholder="0" oninput="calcAddPreview()">
+      </div>
+      <div class="preview-margin" id="marginPreview">Чистый плюс с 1 шт: 0 сом</div>
+      <div class="input-group">
+        <label>Количество на складе (шт)</label>
+        <input type="number" id="pQty" placeholder="0">
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeAddModal()">Отмена</button>
+        <button class="btn-save" onclick="addProduct()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Окно 2: Добавление в чек или быстрая продажа -->
+  <div class="modal" id="sellModal">
+    <div class="modal-content">
+      <h3 id="sellTitle">Товар</h3>
+      <div class="input-group">
+        <label id="sellAvailLabel">Сколько штук?</label>
+        <input type="number" id="sQty" value="1" min="1" oninput="calcSellPreview()">
+        <div class="quick-btns">
+          <button type="button" class="q-btn" onclick="setSellQty(1)">1 шт</button>
+          <button type="button" class="q-btn" onclick="setSellQty(5)">5 шт</button>
+          <button type="button" class="q-btn" onclick="setSellQty(6)">6 шт</button>
+          <button type="button" class="q-btn" onclick="setSellQty(10)">10 шт</button>
+          <button type="button" class="q-btn" onclick="setSellQty('all')">Всё</button>
+        </div>
+      </div>
+      <div class="input-group">
+        <label id="sellPriceLabel">Цена за 1 штуку (сом)</label>
+        <input type="number" id="sPrice" oninput="calcSellPreview()">
+      </div>
+      <div class="preview-margin" id="sellPreview">Итого: 0 сом | Чистый плюс: 0 сом</div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeSellModal()">Отмена</button>
+        <button class="btn-save" id="modalActionBtn" onclick="confirmSell()">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Окно 3: История продаж -->
+  <div class="modal" id="historyModal">
+    <div class="modal-content">
+      <h3>История продаж за смену</h3>
+      <div id="historyList"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeHistoryModal()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+<!-- Подключаем твою базу Firebase Realtime Database -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, set, onValue, push, remove, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCJ8uooUYjR9TY2xci_XTI9VVGmnmwtCkc",
+    authDomain: "sklad-plus.firebaseapp.com",
+    databaseURL: "https://sklad-plus-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "sklad-plus",
+    storageBucket: "sklad-plus.firebasestorage.app",
+    messagingSenderId: "834913264598",
+    appId: "1:834913264598:web:e62fd824e4f3b7874d7a77"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // Состояние приложения
+  let shopCode = localStorage.getItem('skladplus_shop_code') || '';
+  let products = JSON.parse(localStorage.getItem('skladplus_products')) || [];
+  let totalProfit = Number(localStorage.getItem('skladplus_profit')) || 0;
+  let totalRevenue = Number(localStorage.getItem('skladplus_revenue')) || 0;
+  let totalSold = Number(localStorage.getItem('skladplus_sold')) || 0;
+  let salesHistory = JSON.parse(localStorage.getItem('skladplus_history')) || [];
+  let activeOrders = {};
+  let currentCart = [];
+
+  let lastSale = null;
+  let currentStatus = 'all';
+  let currentNiche = 'Все';
+  let currentMode = 'cashier';
+  let activeSellId = null;
+  let modalMode = 'sell'; // 'sell' или 'cart'
+  let prevOrdersCount = 0;
+
+  // Звуковой сигнал для сборщика при новом заказе
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch (e) {}
+  }
+
+  // Подключение к Firebase по коду точки
+  function initFirebaseSync() {
+    const btn = document.getElementById('syncBtn');
+    if (!shopCode) {
+      btn.innerText = '🔗 Код точки';
+      btn.classList.remove('connected');
+      return;
+    }
+    btn.innerText = `🟢 ${shopCode}`;
+    btn.classList.add('connected');
+
+    const shopRef = ref(db, `shops/${shopCode}`);
+    onValue(shopRef, (snapshot) => {
+      const data = snapshot.val();
+      if (!data) {
+        // Если точка новая, заливаем текущие локальные данные в облако
+        syncToCloud();
+        return;
+      }
+      if (data.products) products = Object.values(data.products);
+      else if (data.products === null) products = [];
+
+      if (data.stats) {
+        totalProfit = Number(data.stats.totalProfit) || 0;
+        totalRevenue = Number(data.stats.totalRevenue) || 0;
+        totalSold = Number(data.stats.totalSold) || 0;
+      }
+      if (data.history) salesHistory = Object.values(data.history).sort((a,b) => b.id - a.id);
+      else salesHistory = [];
+
+      activeOrders = data.orders || {};
+      const newCount = Object.keys(activeOrders).length;
+      if (newCount > prevOrdersCount && currentMode === 'assembler') {
+        playBeep();
+      }
+      prevOrdersCount = newCount;
+
+      saveLocalOnly();
+      render();
+      renderOrders();
+    });
+  }
+
+  function saveLocalOnly() {
+    localStorage.setItem('skladplus_products', JSON.stringify(products));
+    localStorage.setItem('skladplus_profit', totalProfit);
+    localStorage.setItem('skladplus_revenue', totalRevenue);
+    localStorage.setItem('skladplus_sold', totalSold);
+    localStorage.setItem('skladplus_history', JSON.stringify(salesHistory));
+  }
+
+  function syncToCloud() {
+    if (!shopCode) return;
+    const prodObj = {};
+    products.forEach(p => prodObj[p.id] = p);
+    const histObj = {};
+    salesHistory.forEach(h => histObj[h.id] = h);
+
+    update(ref(db, `shops/${shopCode}`), {
+      products: prodObj,
+      stats: { totalProfit, totalRevenue, totalSold },
+      history: histObj
+    });
+  }
+
+  function save() {
+    saveLocalOnly();
+    syncToCloud();
+    render();
+  }
+
+  // Делаем функции доступными для HTML-кнопок
+  window.openSyncModal = () => {
+    document.getElementById('shopCodeInput').value = shopCode;
+    document.getElementById('syncModal').classList.add('open');
+  };
+  window.closeSyncModal = () => document.getElementById('syncModal').classList.remove('open');
+  window.saveShopCode = () => {
+    const code = document.getElementById('shopCodeInput').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!code) return alert('Введи код латиницей или цифрами, например: dordoi105');
+    shopCode = code;
+    localStorage.setItem('skladplus_shop_code', shopCode);
+    closeSyncModal();
+    initFirebaseSync();
+  };
+
+  window.switchMode = (mode) => {
+    currentMode = mode;
+    document.getElementById('tabCashier').classList.toggle('active', mode === 'cashier');
+    document.getElementById('tabAssembler').classList.toggle('active', mode === 'assembler');
+    document.getElementById('cashierView').style.display = mode === 'cashier' ? 'block' : 'none';
+    document.getElementById('assemblerView').style.display = mode === 'assembler' ? 'block' : 'none';
+    document.getElementById('fabAdd').style.display = mode === 'cashier' ? 'block' : 'none';
+    updateCartBar();
+    if (mode === 'assembler') renderOrders();
+  };
+
+  window.calcAddPreview = () => {
+    const cost = Number(document.getElementById('pCost').value) || 0;
+    const price = Number(document.getElementById('pPrice').value) || 0;
+    const diff = price - cost;
+    const el = document.getElementById('marginPreview');
+    el.innerText = `Чистый плюс с 1 шт: ${diff >= 0 ? '+' : ''}${diff} сом`;
+    el.style.color = diff >= 0 ? '#10b981' : '#ef4444';
+  };
+
+  window.adjustStock = (id, delta) => {
+    const item = products.find(p => p.id === id);
+    if (!item || item.qty + delta < 0) return;
+    item.qty += delta;
+    save();
+  };
+
+  window.editExactQty = (id) => {
+    const item = products.find(p => p.id === id);
+    if (!item) return;
+    const input = prompt(`Точный остаток для «${item.name}» (шт):`, item.qty);
+    if (input === null) return;
+    const newQty = parseInt(input, 10);
+    if (isNaN(newQty) || newQty < 0) return alert('Введи корректное число!');
+    item.qty = newQty;
+    save();
+  };
+
+  // Открыть окно: либо быстрая продажа, либо добавление в чек сборки
+  window.openItemModal = (id, mode) => {
+    const item = products.find(p => p.id === id);
+    if (!item || item.qty <= 0) return;
+    activeSellId = id;
+    modalMode = mode;
+
+    document.getElementById('sellTitle').innerText = mode === 'cart' ? `В чек: ${item.name}` : `Быстрая продажа: ${item.name}`;
+    document.getElementById('modalActionBtn').innerText = mode === 'cart' ? '➕ Добавить в чек' : '💰 Подтвердить продажу';
+    document.getElementById('modalActionBtn').style.background = mode === 'cart' ? '#8b5cf6' : '#10b981';
+    document.getElementById('modalActionBtn').style.color = mode === 'cart' ? '#fff' : '#052e16';
+
+    document.getElementById('sellAvailLabel').innerText = `Сколько штук? (На складе: ${item.qty} шт)`;
+    document.getElementById('sellPriceLabel').innerText = `Цена за 1 шт (Закуп: ${item.cost} сом)`;
+    document.getElementById('sQty').value = 1;
+    document.getElementById('sPrice').value = item.price;
+    calcSellPreview();
+    document.getElementById('sellModal').classList.add('open');
+  };
+
+  window.closeSellModal = () => {
+    document.getElementById('sellModal').classList.remove('open');
+    activeSellId = null;
+  };
+
+  window.setSellQty = (val) => {
+    const item = products.find(p => p.id === activeSellId);
+    if (!item) return;
+    document.getElementById('sQty').value = (val === 'all') ? item.qty : Math.min(val, item.qty);
+    calcSellPreview();
+  };
+
+  window.calcSellPreview = () => {
+    const item = products.find(p => p.id === activeSellId);
+    if (!item) return;
+    const qty = Number(document.getElementById('sQty').value) || 0;
+    const price = Number(document.getElementById('sPrice').value) || 0;
+    const revenue = qty * price;
+    const profit = (price - item.cost) * qty;
+    const el = document.getElementById('sellPreview');
+    el.innerHTML = `Сумма клиенту: ${revenue.toLocaleString()} сом<br>Чистый плюс: ${profit >= 0 ? '+' : ''}${profit.toLocaleString()} сом`;
+    el.style.color = profit >= 0 ? '#10b981' : '#ef4444';
+  };
+
+  window.confirmSell = () => {
+    const item = products.find(p => p.id === activeSellId);
+    if (!item) return;
+    const qty = parseInt(document.getElementById('sQty').value, 10);
+    const actualPrice = Number(document.getElementById('sPrice').value);
+
+    if (isNaN(qty) || qty <= 0) return alert('Укажи количество от 1 шт!');
+    if (qty > item.qty) return alert(`На складе всего ${item.qty} шт!`);
+    if (isNaN(actualPrice) || actualPrice < 0) return alert('Укажи нормальную цену!');
+
+    if (modalMode === 'cart') {
+      // Добавляем в чек для отправки на сборку
+      const existing = currentCart.find(c => c.prodId === item.id && c.price === actualPrice);
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        currentCart.push({
+          prodId: item.id,
+          name: item.name,
+          qty,
+          price: actualPrice,
+          cost: item.cost,
+          packed: false
+        });
+      }
+      closeSellModal();
+      updateCartBar();
+      return;
+    }
+
+    // Обычная мгновенная продажа без сборки
+    const revenue = actualPrice * qty;
+    const profit = (actualPrice - item.cost) * qty;
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    item.qty -= qty;
+    totalSold += qty;
+    totalRevenue += revenue;
+    totalProfit += profit;
+
+    const record = { id: Date.now(), prodId: item.id, name: item.name, qty, revenue, profit, time: now };
+    salesHistory.unshift(record);
+    lastSale = record;
+
+    closeSellModal();
+    save();
+  };
+
+  function updateCartBar() {
+    const bar = document.getElementById('cartBar');
+    if (currentCart.length === 0 || currentMode !== 'cashier') {
+      bar.classList.remove('show');
+      return;
+    }
+    const sum = currentCart.reduce((acc, i) => acc + i.price * i.qty, 0);
+    document.getElementById('cartCount').innerText = currentCart.length;
+    document.getElementById('cartTotalSum').innerText = `${sum.toLocaleString()} сом`;
+    bar.classList.add('show');
+  }
+
+  window.openCartModal = () => {
+    const list = document.getElementById('cartItemsList');
+    const sum = currentCart.reduce((acc, i) => acc + i.price * i.qty, 0);
+    list.innerHTML = currentCart.map((c, idx) => `
+      <div class="hist-item">
+        <div>
+          <strong>${c.name}</strong> — <b>${c.qty} шт</b> × ${c.price} сом
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="color:#10b981; font-weight:700;">${(c.qty * c.price).toLocaleString()} сом</span>
+          <button onclick="removeCartItem(${idx})" style="background:none; border:none; color:#ef4444; font-weight:bold; cursor:pointer;">✕</button>
+        </div>
+      </div>
+    `).join('');
+    document.getElementById('cartModalSummary').innerText = `Итого клиенту: ${sum.toLocaleString()} сом`;
+    document.getElementById('cartModal').classList.add('open');
+  };
+
+  window.closeCartModal = () => document.getElementById('cartModal').classList.remove('open');
+  window.removeCartItem = (idx) => {
+    currentCart.splice(idx, 1);
+    updateCartBar();
+    if (currentCart.length === 0) closeCartModal();
+    else openCartModal();
+  };
+  window.clearCart = () => {
+    currentCart = [];
+    updateCartBar();
+    closeCartModal();
+  };
+
+  // Отправка чека на второй телефон (в Сборку)
+  window.sendOrderToAssembly = () => {
+    if (!shopCode) {
+      closeCartModal();
+      openSyncModal();
+      return alert('Сначала введи общий Код точки, чтобы заказ улетел на второй телефон!');
+    }
+    if (currentCart.length === 0) return;
+
+    const note = document.getElementById('orderNote').value.trim();
+    const totalSum = currentCart.reduce((acc, i) => acc + i.price * i.qty, 0);
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newOrderRef = push(ref(db, `shops/${shopCode}/orders`));
+    set(newOrderRef, {
+      items: currentCart,
+      totalSum,
+      note,
+      time: now,
+      createdAt: Date.now()
+    });
+
+    currentCart = [];
+    document.getElementById('orderNote').value = '';
+    updateCartBar();
+    closeCartModal();
+    alert('✅ Заказ отправлен на телефон сборщика!');
+  };
+
+  // Отрисовка экрана Сборщика (второй телефон)
+  function renderOrders() {
+    const keys = Object.keys(activeOrders);
+    const badge = document.getElementById('ordersBadge');
+    badge.innerText = keys.length;
+    badge.classList.toggle('show', keys.length > 0);
+
+    const container = document.getElementById('ordersList');
+    if (!shopCode) {
+      container.innerHTML = `<div class="empty-state">Нажми <b>«🔗 Код точки»</b> вверху и введи тот же код, что и на телефоне Кассы, чтобы принимать заказы на сборку.</div>`;
+      return;
+    }
+    if (keys.length === 0) {
+      container.innerHTML = `<div class="empty-state">Новых заказов на сборку пока нет.<br>Как только на Кассе нажмут «На сборку», список сразу появится здесь!</div>`;
+      return;
+    }
+
+    container.innerHTML = keys.map(orderId => {
+      const ord = activeOrders[orderId];
+      const itemsHtml = (ord.items || []).map((item, idx) => `
+        <div class="order-item-row ${item.packed ? 'packed' : ''}" onclick="toggleOrderItem('${orderId}', ${idx}, ${!item.packed})">
+          <div class="check-box">${item.packed ? '✓' : ''}</div>
+          <div class="order-item-text">${item.name}</div>
+          <div class="order-item-qty">${item.qty} шт</div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="order-card">
+          <div class="order-header">
+            <div class="order-title">Заказ на ${Number(ord.totalSum).toLocaleString()} сом</div>
+            <div class="order-time">🕒 ${ord.time || ''}</div>
+          </div>
+          ${ord.note ? `<div style="background:rgba(245,158,11,0.15); color:#fcd34d; padding:8px 10px; border-radius:8px; font-size:13px; margin-bottom:10px;">💬 ${ord.note}</div>` : ''}
+          ${itemsHtml}
+          <div class="order-footer">
+            <button class="btn-cancel-order" onclick="cancelAssemblyOrder('${orderId}')">Отмена</button>
+            <button class="btn-complete-order" onclick="completeAssemblyOrder('${orderId}')">✅ Собрано и выдано</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.toggleOrderItem = (orderId, itemIdx, state) => {
+    if (!shopCode) return;
+    update(ref(db, `shops/${shopCode}/orders/${orderId}/items/${itemIdx}`), { packed: state });
+  };
+
+  window.cancelAssemblyOrder = (orderId) => {
+    if (confirm('Удалить этот заказ без списания со склада?')) {
+      remove(ref(db, `shops/${shopCode}/orders/${orderId}`));
+    }
+  };
+
+  // Завершение сборки: списываем со склада и записываем в кассу/прибыль
+  window.completeAssemblyOrder = (orderId) => {
+    const ord = activeOrders[orderId];
+    if (!ord) return;
+
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    (ord.items || []).forEach(c => {
+      const prod = products.find(p => p.id === c.prodId);
+      if (prod) {
+        prod.qty = Math.max(0, prod.qty - c.qty);
+      }
+      const rev = c.price * c.qty;
+      const prof = (c.price - (c.cost || 0)) * c.qty;
+      totalSold += c.qty;
+      totalRevenue += rev;
+      totalProfit += prof;
+      salesHistory.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        prodId: c.prodId,
+        name: c.name,
+        qty: c.qty,
+        revenue: rev,
+        profit: prof,
+        time: now
+      });
+    });
+
+    remove(ref(db, `shops/${shopCode}/orders/${orderId}`));
+    save();
+  };
+
+  window.undoLastSale = () => {
+    if (!lastSale) return;
+    const item = products.find(p => p.id === lastSale.prodId);
+    if (item) item.qty += lastSale.qty;
+    totalSold = Math.max(0, totalSold - lastSale.qty);
+    totalRevenue = Math.max(0, totalRevenue - lastSale.revenue);
+    totalProfit -= lastSale.profit;
+    salesHistory = salesHistory.filter(h => h.id !== lastSale.id);
+    lastSale = null;
+    save();
+  };
+
+  window.deleteProduct = (id) => {
+    if (confirm('Удалить этот товар со склада?')) {
+      products = products.filter(p => p.id !== id);
+      save();
+    }
+  };
+
+  window.setStatus = (status, el) => {
+    currentStatus = status;
+    document.querySelectorAll('#statusFilters .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    render();
+  };
+
+  window.setNiche = (niche) => {
+    currentNiche = niche;
+    render();
+  };
+
+  window.openAddModal = () => {
+    document.getElementById('marginPreview').innerText = 'Чистый плюс с 1 шт: 0 сом';
+    document.getElementById('addModal').classList.add('open');
+  };
+  window.closeAddModal = () => document.getElementById('addModal').classList.remove('open');
+
+  window.openHistoryModal = () => {
+    const list = document.getElementById('historyList');
+    if (salesHistory.length === 0) {
+      list.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:20px;">За эту смену продаж пока не было</div>`;
+    } else {
+      list.innerHTML = salesHistory.map(h => `
+        <div class="hist-item">
+          <div>
+            <strong>${h.name}</strong> (${h.qty} шт)<br>
+            <span style="font-size:11px; color:#94a3b8;">${h.time} • Выручка: ${h.revenue.toLocaleString()} сом</span>
+          </div>
+          <div style="color:${h.profit >= 0 ? '#10b981' : '#ef4444'}; font-weight:700;">
+            ${h.profit >= 0 ? '+' : ''}${h.profit.toLocaleString()} сом
+          </div>
+        </div>
+      `).join('');
+    }
+    document.getElementById('historyModal').classList.add('open');
+  };
+  window.closeHistoryModal = () => document.getElementById('historyModal').classList.remove('open');
+
+  window.addProduct = () => {
+    const name = document.getElementById('pName').value.trim();
+    const niche = document.getElementById('pNiche').value.trim() || 'Общее';
+    const cost = Number(document.getElementById('pCost').value) || 0;
+    const price = Number(document.getElementById('pPrice').value) || 0;
+    const qty = parseInt(document.getElementById('pQty').value, 10) || 0;
+
+    if (!name) return alert('Напиши название товара!');
+
+    products.unshift({ id: Date.now(), name, niche, cost, price, qty });
+    ['pName', 'pNiche', 'pCost', 'pPrice', 'pQty'].forEach(id => document.getElementById(id).value = '');
+    closeAddModal();
+    save();
+  };
+
+  window.resetProfit = () => {
+    if (confirm('Закрыть смену и обнулить счетчик прибыли и историю продаж? (Остатки на складе сохранятся)')) {
+      totalProfit = 0;
+      totalRevenue = 0;
+      totalSold = 0;
+      salesHistory = [];
+      lastSale = null;
+      save();
+    }
+  };
+
+  window.sendWhatsAppReport = () => {
+    const date = new Date().toLocaleDateString('ru-RU');
+    const lowItems = products.filter(p => p.qty < 3).map(p => `• ${p.name} (${p.qty} шт)`).join('\n');
+    let text = `📊 *Отчет SkladPlus за ${date}*\n\n`;
+    text += `💰 *Чистый плюс:* ${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()} сом\n`;
+    text += `💵 *Общая выручка:* ${totalRevenue.toLocaleString()} сом\n`;
+    text += `📦 *Продано товара:* ${totalSold} шт\n`;
+    if (lowItems) text += `\n⚠️ *Заканчивается / Нет на складе:*\n${lowItems}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  window.shareApp = () => {
+    const shareText = `Зацени приложение SkladPlus (Касса + Сборка для двоих) на точке: ${window.location.href}`;
+    if (navigator.share) {
+      navigator.share({ title: 'SkladPlus KG', text: shareText, url: window.location.href });
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
+    }
+  };
+
+  window.render = () => {
+    document.getElementById('totalProfit').innerText = `${totalProfit.toLocaleString()} сом`;
+    const totalStock = products.reduce((sum, p) => sum + p.qty, 0);
+    document.getElementById('stockSummary').innerText = `${totalSold} / ${totalStock} шт`;
+
+    const undoBar = document.getElementById('undoBar');
+    if (lastSale) {
+      const sign = lastSale.profit >= 0 ? '+' : '';
+      document.getElementById('undoText').innerText = `Продано: ${lastSale.name} (${lastSale.qty} шт, ${sign}${lastSale.profit.toLocaleString()} сом)`;
+      undoBar.classList.add('show');
+    } else {
+      undoBar.classList.remove('show');
+    }
+
+    const niches = ['Все', ...new Set(products.map(p => p.niche))];
+    document.getElementById('nicheFilters').innerHTML = niches.map(n => 
+      `<div class="chip ${currentNiche === n ? 'active' : ''}" onclick="setNiche('${n}')">${n}</div>`
+    ).join('');
+
+    const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+
+    const filtered = products.filter(p => {
+      if (searchQuery && !p.name.toLowerCase().includes(searchQuery)) return false;
+      if (currentNiche !== 'Все' && p.niche !== currentNiche) return false;
+      if (currentStatus === 'in' && p.qty <= 0) return false;
+      if (currentStatus === 'low' && (p.qty === 0 || p.qty >= 3)) return false;
+      if (currentStatus === 'out' && p.qty > 0) return false;
+      return true;
+    });
+
+    const list = document.getElementById('productList');
+    if (products.length === 0) {
+      list.innerHTML = `<div class="empty-state">Склад пока пустой.<br>Нажми синюю кнопку снизу, чтобы добавить свой первый товар!</div>`;
+      return;
+    }
+    if (filtered.length === 0) {
+      list.innerHTML = `<div class="empty-state">Ничего не найдено по этому фильтру</div>`;
+      return;
+    }
+
+    list.innerHTML = filtered.map(p => {
+      const margin = p.price - p.cost;
+      const qtyClass = p.qty === 0 ? 'out-stock' : (p.qty < 3 ? 'low-stock' : '');
+      return `
+        <div class="card">
+          <div class="card-top">
+            <div>
+              <span class="badge">${p.niche}</span>
+              <div class="prod-name">${p.name}</div>
+              <div class="prod-prices">
+                Закуп: ${p.cost} | Продажа: ${p.price} • <span class="prod-margin">${margin >= 0 ? '+' : ''}${margin} сом</span>
+              </div>
+            </div>
+            <button class="btn-del" onclick="deleteProduct(${p.id})" title="Удалить">✕</button>
+          </div>
+          <div class="card-actions">
+            <div class="stock-adjust">
+              <span class="stock-label">Склад:</span>
+              <button class="btn-small" onclick="adjustStock(${p.id}, -1)">−</button>
+              <div class="qty-display ${qtyClass}" onclick="editExactQty(${p.id})" title="Нажми, чтобы ввести число вручную">${p.qty}</div>
+              <button class="btn-small" onclick="adjustStock(${p.id}, 1)">+</button>
+            </div>
+            <div class="action-btns">
+              <button class="btn-cart-add" onclick="openItemModal(${p.id}, 'cart')" ${p.qty <= 0 ? 'disabled' : ''}>
+                📝 В чек
+              </button>
+              <button class="btn-sell" onclick="openItemModal(${p.id}, 'sell')" ${p.qty <= 0 ? 'disabled' : ''}>
+                💰 Продал
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  initFirebaseSync();
+  render();
+  renderOrders();
+</script>
+</body>
+</html>
